@@ -5,6 +5,7 @@ Connect Bobbeori food-management tools to ChatGPT, Codex, Claude, and other MCP 
 ## What you can do
 
 - View refrigerator inventory and expiring ingredients.
+- Preview and add, update, or remove refrigerator ingredients.
 - Recommend recipes from ingredients you already have.
 - Look up food storage, handling, and nutrition guidance.
 - Preview and save shopping lists.
@@ -64,7 +65,7 @@ codex mcp add bobbeori `
   --oauth-client-id 3nu2uqh1ir8d10ljocufuj2qv1 `
   --oauth-resource https://mcp.bobbeori.com
 
-codex mcp login bobbeori --scopes bobbeori-mcp/inventory.read,bobbeori-mcp/recipe.read,bobbeori-mcp/guide.read,bobbeori-mcp/receipt.write,bobbeori-mcp/shopping.write,bobbeori-mcp/calendar.write
+codex mcp login bobbeori --scopes bobbeori-mcp/inventory.read,bobbeori-mcp/inventory.write,bobbeori-mcp/recipe.read,bobbeori-mcp/guide.read,bobbeori-mcp/receipt.write,bobbeori-mcp/shopping.write,bobbeori-mcp/calendar.write
 ```
 
 Claude Desktop-style remote server config:
@@ -101,6 +102,12 @@ Resource: https://mcp.bobbeori.com
 |---|---|---|
 | `inventory.list` | List refrigerator items | `bobbeori-mcp/inventory.read` |
 | `inventory.expiring` | List expiring or expired items | `bobbeori-mcp/inventory.read` |
+| `inventory.add.preview` | Preview adding 1-50 refrigerator items | `bobbeori-mcp/inventory.write` |
+| `inventory.add` | Add approved refrigerator items | `bobbeori-mcp/inventory.write` |
+| `inventory.update.preview` | Preview 1-50 partial item updates | `bobbeori-mcp/inventory.write` |
+| `inventory.update` | Apply approved item updates | `bobbeori-mcp/inventory.write` |
+| `inventory.remove.preview` | Preview removing 1-100 items | `bobbeori-mcp/inventory.write` |
+| `inventory.remove` | Remove approved refrigerator items | `bobbeori-mcp/inventory.write` |
 | `recipe.recommend` | Recommend recipes | `bobbeori-mcp/recipe.read` |
 | `recipe.get` | Get recipe details | `bobbeori-mcp/recipe.read` |
 | `ingredient.guide` | Get food storage and nutrition guidance | `bobbeori-mcp/guide.read` |
@@ -123,6 +130,20 @@ Bobbeori write tools are preview-first.
 4. Pass the returned `confirmation_token` unchanged to `*.commit`, `*.save`, or `*.create`.
 
 Never invent a `user_id`; OAuth supplies the account.
+
+Inventory writes mirror the production Bobbeori MCP behavior:
+
+- Add accepts 1-50 items, validates ingredient names, resolves storage rules, and
+  calculates missing expiration dates before confirmation.
+- Update accepts 1-50 partial changes, shows before/after values, and rejects the
+  confirmed action if any selected item changed after preview.
+- Remove accepts 1-100 active inventory IDs and marks the items inactive.
+- Each confirmed batch is atomic. Retrying the same confirmation returns the
+  original result and does not apply the mutation twice.
+
+The production service implements these tools inside its backend by calling the
+inventory domain service directly. It does not require additional public REST
+endpoints for inventory writes.
 
 ## Environment
 

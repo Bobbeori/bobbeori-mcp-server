@@ -29,6 +29,12 @@ SAVE = ToolAnnotations(
     idempotentHint=True,
     openWorldHint=False,
 )
+REPLACE = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
+    idempotentHint=True,
+    openWorldHint=False,
+)
 EXTERNAL_CREATE = ToolAnnotations(
     readOnlyHint=False,
     destructiveHint=False,

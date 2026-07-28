@@ -1,6 +1,6 @@
 ---
 name: bobbeori-workflows
-description: Safely use the Bobbeori MCP for refrigerator inventory, expiring ingredients, recipe recommendations, receipt stocking, shopping lists, Google Calendar events, and food or shopping reminders. Use when a user asks ChatGPT or Codex to work with their connected Bobbeori account; always preview writes and obtain explicit confirmation before commit, save, or create.
+description: Safely use the Bobbeori MCP for refrigerator inventory reads and writes, expiring ingredients, recipe recommendations, receipt stocking, shopping lists, Google Calendar events, and food or shopping reminders. Use when a user asks ChatGPT or Codex to work with their connected Bobbeori account; always preview writes and obtain explicit confirmation before mutation.
 ---
 
 # Bobbeori workflows
@@ -31,6 +31,9 @@ If the user changes any field, run preview again. Never decode, edit, manufactur
 
 Use these pairs:
 
+- Add refrigerator items: `inventory.add.preview` -> `inventory.add`
+- Update refrigerator items: `inventory.update.preview` -> `inventory.update`
+- Remove refrigerator items: `inventory.remove.preview` -> `inventory.remove`
 - Receipt stocking: `receipt.preview` -> `receipt.commit`
 - Shopping list: `shopping.preview` -> `shopping.save`
 - Calendar event: `calendar.preview` -> `calendar.create`

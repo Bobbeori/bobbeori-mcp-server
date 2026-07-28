@@ -43,6 +43,7 @@ class Settings:
     def __post_init__(self) -> None:
         default_scopes = (
             f"{self.MCP_SCOPE_PREFIX}/inventory.read,"
+            f"{self.MCP_SCOPE_PREFIX}/inventory.write,"
             f"{self.MCP_SCOPE_PREFIX}/recipe.read,"
             f"{self.MCP_SCOPE_PREFIX}/guide.read,"
             f"{self.MCP_SCOPE_PREFIX}/receipt.write,"

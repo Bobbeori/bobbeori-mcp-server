@@ -53,3 +53,21 @@ POST /api/v1/mcp/reminders/create
 - Confirmed endpoints perform the mutation after the MCP server verifies the `confirmation_token`.
 - Backend responses should be JSON objects.
 
+## Inventory write implementation
+
+The production Bobbeori service does not expose additional REST endpoints for
+`inventory.add`, `inventory.update`, or `inventory.remove`. Its MCP server runs
+inside the existing backend and calls the inventory domain service directly.
+The bridge endpoints above describe only the standalone adapter in this
+repository; they are not APIs that the production service must add.
+
+The public inventory-write behavior is defined by the MCP tools:
+
+- Preview validates the authenticated user's complete batch without persisting it.
+- Add resolves the storage method and computes a missing expiration date before
+  issuing the confirmation token.
+- Update previews before/after values and fails if an item changed after preview.
+- Remove marks active items inactive rather than physically deleting their rows.
+- Confirmed batches are all-or-nothing and retrying the same confirmed action
+  returns the stored result instead of applying it twice.
+

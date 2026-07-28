@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Annotated, Any
+import json
+from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
 
 from mcp.server.auth.settings import AuthSettings
@@ -12,11 +13,12 @@ from starlette.responses import PlainTextResponse
 from bobbeori_mcp.auth import BobbeoriTokenVerifier, validate_mcp_auth_config
 from bobbeori_mcp.backend_client import backend_client
 from bobbeori_mcp.confirmation import issue_preview_token, verify_preview_token
-from bobbeori_mcp.contracts import ToolResult
+from bobbeori_mcp.contracts import InventoryItemInput, InventoryUpdateInput, ToolResult
 from bobbeori_mcp.runtime import (
     EXTERNAL_CREATE,
     PREVIEW,
     READ_ONLY,
+    REPLACE,
     SAVE,
     failure,
     require_access_token,
@@ -110,6 +112,156 @@ async def inventory_expiring(days: Annotated[int, Field(ge=1, le=30)] = 7) -> To
         return success(data)
     except Exception as exc:
         return failure(exc)
+
+
+@mcp.tool(
+    name="inventory.add.preview",
+    title="Preview refrigerator additions",
+    description=(
+        "Validate 1-50 refrigerator items without saving them. Resolve storage rules and "
+        "missing expiration dates, then show the exact preview before adding."
+    ),
+    annotations=PREVIEW,
+    meta=security("inventory:write"),
+    structured_output=True,
+)
+async def inventory_add_preview(
+    items: Annotated[list[InventoryItemInput], Field(min_length=1, max_length=50)],
+) -> ToolResult:
+    try:
+        fingerprints = [
+            json.dumps(item.model_dump(mode="json"), ensure_ascii=False, sort_keys=True)
+            for item in items
+        ]
+        if len(fingerprints) != len(set(fingerprints)):
+            raise ValueError("Duplicate inventory items are not allowed in one request.")
+        return await _preview(
+            "inventory.add",
+            "/inventory/add/preview",
+            "inventory:write",
+            {"items": [item.model_dump(mode="json") for item in items]},
+        )
+    except Exception as exc:
+        return failure(exc, next_actions=["inventory.add.preview"])
+
+
+@mcp.tool(
+    name="inventory.add",
+    title="Add refrigerator items",
+    description=(
+        "Atomically add the exact 1-50 items approved through inventory.add.preview. "
+        "Do not call this without explicit user confirmation."
+    ),
+    annotations=SAVE,
+    meta=security("inventory:write"),
+    structured_output=True,
+)
+async def inventory_add(confirmation_token: str, confirmed: Literal[True]) -> ToolResult:
+    try:
+        return await _commit(
+            "inventory.add", "/inventory/add", "inventory:write", confirmation_token, confirmed
+        )
+    except Exception as exc:
+        return failure(exc, next_actions=["inventory.add.preview"])
+
+
+@mcp.tool(
+    name="inventory.update.preview",
+    title="Preview refrigerator updates",
+    description=(
+        "Validate 1-50 partial refrigerator-item updates without saving them. Use "
+        "inventory.list first when inventory IDs are unknown."
+    ),
+    annotations=PREVIEW,
+    meta=security("inventory:write"),
+    structured_output=True,
+)
+async def inventory_update_preview(
+    items: Annotated[list[InventoryUpdateInput], Field(min_length=1, max_length=50)],
+) -> ToolResult:
+    try:
+        if any(item.model_fields_set == {"inventory_id"} for item in items):
+            raise ValueError("Each inventory update must include at least one field to change.")
+        inventory_ids = [item.inventory_id for item in items]
+        if len(inventory_ids) != len(set(inventory_ids)):
+            raise ValueError("Duplicate inventory IDs are not allowed in one request.")
+        return await _preview(
+            "inventory.update",
+            "/inventory/update/preview",
+            "inventory:write",
+            {"items": [item.as_payload() for item in items]},
+        )
+    except Exception as exc:
+        return failure(exc, next_actions=["inventory.update.preview"])
+
+
+@mcp.tool(
+    name="inventory.update",
+    title="Update refrigerator items",
+    description=(
+        "Atomically apply the exact 1-50 partial updates approved through "
+        "inventory.update.preview. The operation fails if an item changed after preview."
+    ),
+    annotations=REPLACE,
+    meta=security("inventory:write"),
+    structured_output=True,
+)
+async def inventory_update(confirmation_token: str, confirmed: Literal[True]) -> ToolResult:
+    try:
+        return await _commit(
+            "inventory.update", "/inventory/update", "inventory:write", confirmation_token, confirmed
+        )
+    except Exception as exc:
+        return failure(exc, next_actions=["inventory.update.preview"])
+
+
+@mcp.tool(
+    name="inventory.remove.preview",
+    title="Preview refrigerator removals",
+    description=(
+        "Validate 1-100 active refrigerator IDs without changing them. Use inventory.list "
+        "first, then show the exact items and ask for confirmation."
+    ),
+    annotations=PREVIEW,
+    meta=security("inventory:write"),
+    structured_output=True,
+)
+async def inventory_remove_preview(
+    inventory_ids: Annotated[list[int], Field(min_length=1, max_length=100)],
+) -> ToolResult:
+    try:
+        if any(inventory_id <= 0 for inventory_id in inventory_ids):
+            raise ValueError("Inventory IDs must be positive integers.")
+        if len(inventory_ids) != len(set(inventory_ids)):
+            raise ValueError("Duplicate inventory IDs are not allowed in one request.")
+        return await _preview(
+            "inventory.remove",
+            "/inventory/remove/preview",
+            "inventory:write",
+            {"inventory_ids": inventory_ids},
+        )
+    except Exception as exc:
+        return failure(exc, next_actions=["inventory.remove.preview"])
+
+
+@mcp.tool(
+    name="inventory.remove",
+    title="Remove refrigerator items",
+    description=(
+        "Mark the exact 1-100 active items approved through inventory.remove.preview as "
+        "inactive. The operation is atomic."
+    ),
+    annotations=REPLACE,
+    meta=security("inventory:write"),
+    structured_output=True,
+)
+async def inventory_remove(confirmation_token: str, confirmed: Literal[True]) -> ToolResult:
+    try:
+        return await _commit(
+            "inventory.remove", "/inventory/remove", "inventory:write", confirmation_token, confirmed
+        )
+    except Exception as exc:
+        return failure(exc, next_actions=["inventory.remove.preview"])
 
 
 @mcp.tool(
